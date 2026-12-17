@@ -1,5 +1,16 @@
+import { useState } from 'react'
 import { useValley } from '../store'
 import { setAmbience } from '../audio/ambience'
+
+const PLANTABLE = [
+  ['poppy_coral', '#f0643c'],
+  ['poppy_red', '#b5141c'],
+  ['poppy_crimson_gold', '#d8a52a'],
+  ['cosmos_pink', '#e2557e'],
+  ['cosmos_magenta', '#c8175e'],
+  ['cosmos_white', '#f1eee5'],
+  ['cosmos_lavender', '#8a6ad2'],
+]
 
 const Icon = {
   soundOn: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" /></svg>,
@@ -8,9 +19,23 @@ const Icon = {
 }
 
 export default function Overlay() {
-  const { started, scrolled, focus, sound, set } = useValley()
+  const { started, scrolled, focus, sound, plantSpecies, pendingPlant, set } = useValley()
+  const [note, setNote] = useState('')
   const toggleSound = () => { setAmbience(!sound); set({ sound: !sound }) }
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())
+  const finishPlant = (value) => {
+    const state = useValley.getState()
+    if (!state.pendingPlant || !state.plantSpecies) return
+    state.plantFlower({
+      id: crypto.randomUUID(),
+      ...state.pendingPlant,
+      species: state.plantSpecies,
+      note: value?.trim() || null,
+      plantedAt: Date.now(),
+    })
+    state.set({ plantSpecies: null })
+    setNote('')
+  }
 
   return (
     <div className="ui">
@@ -24,18 +49,62 @@ export default function Overlay() {
         </nav>
       </header>
 
-      <div className={`scroll-hint ${started && scrolled < 0.02 && !focus ? 'on' : ''}`}>
-        <span className="track"><span className="dot" /></span>
-        <span>Scroll to wander · tap a flower</span>
+      <div className={`scroll-hint ${started && scrolled < 0.02 && !focus || plantSpecies && !pendingPlant && !focus ? 'on' : ''}`}>
+        {plantSpecies && !pendingPlant && !focus ? (
+          <span className="plant-hint pill">Tap the ground to plant</span>
+        ) : (
+          <><span className="track"><span className="dot" /></span><span>Scroll to wander · tap a flower</span></>
+        )}
       </div>
 
       <div className="journey" aria-hidden="true"><span style={{ transform: `scaleY(${scrolled})` }} /></div>
+
+      {!focus && !pendingPlant && (
+        <div className="plant-palette" role="group" aria-label="Choose a flower to plant">
+          {PLANTABLE.map(([species, color]) => (
+            <button
+              key={species}
+              className={`plant-swatch ${plantSpecies === species ? 'selected' : ''}`}
+              style={{ '--swatch': color }}
+              type="button"
+              aria-label={`Plant ${species.replaceAll('_', ' ')}`}
+              aria-pressed={plantSpecies === species}
+              onClick={() => set({ plantSpecies: plantSpecies === species ? null : species })}
+            />
+          ))}
+        </div>
+      )}
+
+      {pendingPlant && (
+        <div className="note-backdrop">
+          <form
+            className="note-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="note-title"
+            onSubmit={(event) => { event.preventDefault(); finishPlant(note) }}
+          >
+            <strong id="note-title">A little note for your flower</strong>
+            <input
+              autoComplete="off"
+              maxLength={140}
+              placeholder="leave a note for this flower (optional)"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <div className="note-actions">
+              <button className="pill" type="submit">Plant 🌱</button>
+              <button className="pill" type="button" onClick={() => finishPlant('')}>Skip</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className={`focus-card ${focus ? 'on' : ''}`}>
         {focus && (
           <>
             <strong>{focus.name}</strong>
-            <em>{focus.latin}</em>
+            <em>{focus.note || focus.latin}</em>
             <button className="pill" onClick={() => set({ focus: null })}>Return to the path</button>
           </>
         )}

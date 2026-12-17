@@ -65,7 +65,7 @@ function wingTexture(p) {
   return t
 }
 
-function Butterfly({ seed, home }) {
+function Butterfly({ seed, home, shadowsOn }) {
   const root = useRef(), lw = useRef(), rw = useRef(), body = useRef()
   const p = PATTERNS[seed % PATTERNS.length]
   const tex = useMemo(() => wingTexture(p), [p])
@@ -104,6 +104,18 @@ function Butterfly({ seed, home }) {
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05), t = live.time
     st.timer -= dt
+    if (live.callActive > 0.4) {
+      const d = Math.hypot(st.pos.x - live.callPoint.x, st.pos.z - live.callPoint.z)
+      if (d < 10) {
+        if (st.state === 'land') st.state = 'fly'
+        st.target.set(
+          live.callPoint.x + (st.R() - 0.5) * 0.6,
+          live.callPoint.y + 0.3 + st.R() * 0.4,
+          live.callPoint.z + (st.R() - 0.5) * 0.6
+        )
+        st.timer = Math.max(st.timer, 2)
+      }
+    }
     if (st.state === 'fly' || st.state === 'approach') {
       // butterflies left far behind re-enter from just ahead of the viewer, out of sight
       if (Math.hypot(st.pos.x - camera.position.x, st.pos.z - camera.position.z) > 22) {
@@ -172,8 +184,8 @@ function Butterfly({ seed, home }) {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.45, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6 }), [tex])
   return (
     <group ref={root} scale={st.size * 1.15}>
-      <group ref={lw}><mesh geometry={wingGeo} material={mat} scale={[0.5, 1, 0.5]} castShadow /></group>
-      <group ref={rw}><mesh geometry={wingGeo} material={mat} scale={[-0.5, 1, 0.5]} castShadow /></group>
+      <group ref={lw}><mesh geometry={wingGeo} material={mat} scale={[0.5, 1, 0.5]} castShadow={shadowsOn} /></group>
+      <group ref={rw}><mesh geometry={wingGeo} material={mat} scale={[-0.5, 1, 0.5]} castShadow={shadowsOn} /></group>
       <mesh ref={body} rotation-x={Math.PI / 2}>
         <capsuleGeometry args={[0.035, 0.32, 4, 8]} />
         <meshStandardMaterial color="#2a2018" roughness={0.8} />
@@ -188,6 +200,6 @@ function Butterfly({ seed, home }) {
   )
 }
 
-export default function Butterflies({ count = 22 }) {
-  return Array.from({ length: count }, (_, i) => <Butterfly key={i} seed={i + 1} home={(i + 0.5) / count} />)
+export default function Butterflies({ count = 22, shadowsOn = true }) {
+  return Array.from({ length: count }, (_, i) => <Butterfly key={i} seed={i + 1} home={(i + 0.5) / count} shadowsOn={shadowsOn} />)
 }

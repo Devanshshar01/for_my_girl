@@ -30,7 +30,12 @@ const COSMOS = ['cosmos_pink', 'cosmos_magenta', 'cosmos_white', 'cosmos_lavende
 // card height range (m) for full-plant sprites, tuned so their flower heads match the head sprites
 const PLANT_H = { poppy_peach: [0.75, 1.05], poppy_crimson: [0.44, 0.6], bud_peach: [0.42, 0.6], bud_scarlet: [0.55, 0.8], bud_cosmos: [0.62, 0.92] }
 
-const QUALITY = { low: { flowers: 9000, leaves: 5000 }, medium: { flowers: 16000, leaves: 9000 }, high: { flowers: 24000, leaves: 13000 } }
+const QUALITY = {
+  potato: { flowers: 2500, leaves: 1200 },
+  low: { flowers: 9000, leaves: 5000 },
+  medium: { flowers: 16000, leaves: 9000 },
+  high: { flowers: 24000, leaves: 13000 },
+}
 
 const fogNear = FOG.near.toFixed(1), fogFar = FOG.far.toFixed(1)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -263,14 +268,17 @@ function stemMesh(stems, uniforms) {
   return mesh
 }
 
-export default function PhotoFlowers({ quality = 'high' }) {
+export default function PhotoFlowers({ quality = 'high', visitBoost = 1 }) {
   const tex = useLoader(THREE.TextureLoader, '/garden/atlas.webp')
   const { cards, stems } = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4
     tex.needsUpdate = true
     const q = QUALITY[quality] || QUALITY.high
-    const { cards, stems, heads } = plantGarden(q)
+    const { cards, stems, heads } = plantGarden({
+      flowers: Math.round(q.flowers * visitBoost),
+      leaves: Math.round(q.leaves * visitBoost),
+    })
     setHeads('photo', heads)
     const uniforms = {
       uSun: { value: SUN },
@@ -280,7 +288,7 @@ export default function PhotoFlowers({ quality = 'high' }) {
     }
     console.info('[garden] photo cards:', cards.length, ' 3D stems:', stems.length)
     return { cards: cardMesh(cards, tex, uniforms), stems: stemMesh(stems, uniforms) }
-  }, [tex, quality])
+  }, [tex, quality, visitBoost])
   useEffect(() => () => setHeads('photo', []), [])
   return (
     <group>

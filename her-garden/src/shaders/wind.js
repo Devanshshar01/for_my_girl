@@ -6,10 +6,11 @@ export const windUniforms = {
   uPointer: { value: new THREE.Vector3(0, -100, 0) },
   uPointerOn: { value: 0 },
   uWindStrength: { value: 1 },
+  uGust: { value: 0 },
 }
 
 export const windGLSL = /* glsl */ `
-  uniform float uTime, uPointerOn, uWindStrength;
+  uniform float uTime, uPointerOn, uWindStrength, uGust;
   uniform vec3 uPointer;
   float gustAt(vec2 p, float t) {
     return 0.6 + 0.4 * sin(t * 0.21 + p.x * 0.013) + 0.55 * pow(max(0.5 + 0.5 * sin(t * 0.37 - p.x * 0.05 - p.y * 0.035), 0.0), 6.0);
@@ -24,7 +25,8 @@ export const windGLSL = /* glsl */ `
   vec2 pointerPush(vec2 p, float k, float flex) {
     vec2 dv = p - uPointer.xz;
     float d = length(dv);
-    float f = uPointerOn * smoothstep(2.6, 0.0, d);
-    return (d > 1e-3 ? dv / d : vec2(0.0)) * f * 0.55 * k * k * flex;
+    float radius = mix(2.6, 6.5, uGust);
+    float f = uPointerOn * smoothstep(radius, 0.0, d);
+    return (d > 1e-3 ? dv / d : vec2(0.0)) * f * (0.55 + uGust * 1.3) * k * k * flex;
   }
 `

@@ -15,7 +15,7 @@ const FURS = [
  * A procedurally rigged rabbit: body / head / ears / legs / tail are nested pivots animated
  * by a small behaviour state machine: sit, look around, twitch ears, sniff, hop, hide.
  */
-function Rabbit({ seed, t0 }) {
+function Rabbit({ seed, t0, shadowsOn }) {
   const R = useMemo(() => rng(seed * 31 + 5), [seed])
   const fur = FURS[seed % FURS.length]
   const r = useRef({})
@@ -163,7 +163,7 @@ function Rabbit({ seed, t0 }) {
     nose: new THREE.MeshStandardMaterial({ color: '#e5858f', roughness: 0.5 }),
     tail: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }),
   }), [fur])
-  const S = (props) => <mesh castShadow {...props}><sphereGeometry args={[1, 16, 12]} /></mesh>
+  const S = (props) => <mesh castShadow={shadowsOn} {...props}><sphereGeometry args={[1, 16, 12]} /></mesh>
 
   return (
     <group ref={ref('root')} scale={st.scale}>
@@ -215,6 +215,6 @@ function Rabbit({ seed, t0 }) {
   )
 }
 
-export default function Rabbits({ count = 9 }) {
-  return Array.from({ length: count }, (_, i) => <Rabbit key={i} seed={i + 1} t0={0.04 + (i / count) * 0.9} />)
+export default function Rabbits({ count = 9, shadowsOn = true }) {
+  return Array.from({ length: count }, (_, i) => <Rabbit key={i} seed={i + 1} t0={0.04 + (i / count) * 0.9} shadowsOn={shadowsOn} />)
 }

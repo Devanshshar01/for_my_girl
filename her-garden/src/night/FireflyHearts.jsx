@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { rng, heightAt } from '../world/terrain'
 import { tod, reel, DUR, CODE } from './tod'
 import { camPose } from './Reel'
+import { live } from '../store'
 
 const GHOSTS = 5                   // trail copies: each firefly leaves a short light streak while it flies (TouchDesigner feedback look)
 const MAX_TEXT = 6500, HEART_PTS = 64
@@ -12,7 +13,8 @@ const HEARTS = [[-1.25, 2.9, 6.6, 0.3, 0], [0.55, 3.55, 7.4, 0.32, 1], [-1.55, 0
   [0.15, 3.9, 8.2, 0.24, 4], [-0.6, 0.0, 5.6, 0.19, 5], [0.9, 0.1, 5.9, 0.2, 6], [-2.0, 1.9, 7.8, 0.22, 7]]
 
 /** at night the fireflies gather: small glowing hearts float up, then the words "for you" are written in the air */
-export default function FireflyHearts({ text = 'for you' }) {
+export default function FireflyHearts({ text = 'for you', interactive = false }) {
+  const { camera } = useThree()
   const { points, geo } = useMemo(() => {
     const N = (MAX_TEXT + HEARTS.length * HEART_PTS) * GHOSTS
     const g = new THREE.BufferGeometry()
@@ -71,8 +73,9 @@ export default function FireflyHearts({ text = 'for you' }) {
       if (dead) return
       // where the camera ends up: the words hang in the sky in front of it
       const E = new THREE.Vector3(), L = new THREE.Vector3()
-      const F = camPose(DUR, E, L)
-      const R = new THREE.Vector3(-F.z, 0, F.x), U = new THREE.Vector3(0, 1, 0)
+      const F = interactive ? new THREE.Vector3(0, 0, -1) : camPose(DUR, E, L)
+      const R = interactive ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-F.z, 0, F.x)
+      const U = new THREE.Vector3(0, 1, 0)
       points.material.uniforms.uR.value.copy(R)
       const C = E.clone().addScaledVector(F, 7).addScaledVector(U, CODE ? 1.5 : 1.75)
       // sample the words from a canvas
@@ -118,8 +121,14 @@ export default function FireflyHearts({ text = 'for you' }) {
       window.__heartsReady = true
     })()
     return () => { dead = true }
-  }, [geo, points, text])
+  }, [geo, points, text, interactive])
 
-  useFrame(() => { points.material.uniforms.uT.value = reel.t })
+  useFrame(() => {
+    points.material.uniforms.uT.value = interactive ? live.time : reel.t
+    if (interactive) {
+      points.position.copy(camera.position)
+      points.quaternion.copy(camera.quaternion)
+    }
+  })
   return <primitive object={points} />
 }

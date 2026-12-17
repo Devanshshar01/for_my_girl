@@ -24,6 +24,7 @@ export default function CameraDirector() {
   const s = useMemo(() => ({
     p: 0, pT: 0, intro: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, f: 0,
     lastInput: 0, drag: null, moved: 0, pointerT: 0, cx: 0, cy: 0, cxS: 0, cyS: 0,
+    holdTimer: null, holding: false, touchCount: 0, callX: 0, callY: 0, swX: 0, swY: 0, swT: 0,
     pos: new THREE.Vector3(), look: new THREE.Vector3(), focusPos: new THREE.Vector3(), focusLook: new THREE.Vector3(),
   }), [])
   const tmp = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), q: new THREE.Vector3() }), [])
@@ -56,6 +57,7 @@ export default function CameraDirector() {
     const el = gl.domElement
     const leaveFocus = () => useValley.getState().focus && useValley.getState().set({ focus: null })
     const onWheel = (e) => {
+      if (useValley.getState().pendingPlant) return
       e.preventDefault()
       if (s.intro < 0.98) return
       leaveFocus()
@@ -84,12 +86,35 @@ export default function CameraDirector() {
     const onDown = (e) => {
       s.drag = { x: e.clientX, y: e.clientY, yaw: s.yawT, pitch: s.pitchT }
       s.moved = 0
+      s.callX = e.clientX
+      s.callY = e.clientY
+      s.swX = e.clientX
+      s.swY = e.clientY
+      s.swT = performance.now()
+      s.holding = false
+      window.clearTimeout(s.holdTimer)
+      s.holdTimer = window.setTimeout(() => {
+        if (s.drag && s.moved < 10 && s.touchCount < 2) s.holding = true
+      }, 320)
       el.setPointerCapture?.(e.pointerId)
     }
     const onMove = (e) => {
+      const now = performance.now()
+      const elapsed = Math.max(1, now - s.swT)
+      const speed = Math.hypot(e.clientX - s.swX, e.clientY - s.swY) / elapsed
+      if (!s.holding && speed > 1.2) windUniforms.uGust.value = Math.max(windUniforms.uGust.value, 1)
+      s.swX = e.clientX
+      s.swY = e.clientY
+      s.swT = now
+      s.callX = e.clientX
+      s.callY = e.clientY
       if (s.drag) {
         const dx = e.clientX - s.drag.x, dy = e.clientY - s.drag.y
         s.moved = Math.max(s.moved, Math.hypot(dx, dy))
+        if (s.moved >= 10) {
+          window.clearTimeout(s.holdTimer)
+          s.holding = false
+        }
         s.yawT = s.drag.yaw - dx * 0.004
         s.pitchT = THREE.MathUtils.clamp(s.drag.pitch - dy * 0.003, -0.5, 0.45)
         s.lastInput = live.time
@@ -108,14 +133,24 @@ export default function CameraDirector() {
     }
     const onUp = (e) => {
       const wasClick = s.drag && s.moved < 6
+      window.clearTimeout(s.holdTimer)
+      s.holding = false
       s.drag = null
       el.style.cursor = 'grab'
       if (!wasClick || s.intro < 0.98) return
       const h = nearestFlower(pointerToRay(e))
       if (h) {
         const sp = SPECIES[h.type]
-        useValley.getState().set({ focus: { name: sp.name, latin: sp.latin, position: { x: h.x, y: h.y, z: h.z }, id: Math.random() } })
-      } else leaveFocus()
+        useValley.getState().set({ focus: { name: sp.name, latin: sp.latin, note: h.note, position: { x: h.x, y: h.y, z: h.z }, id: Math.random() } })
+      } else {
+        const { plantSpecies } = useValley.getState()
+        const hit = plantSpecies && groundHit(pointerToRay(e))
+        if (hit) {
+          useValley.getState().set({ pendingPlant: { x: hit.x, y: hit.y, z: hit.z } })
+          return
+        }
+        leaveFocus()
+      }
     }
     const onKey = (e) => {
       if (e.key === 'Escape') leaveFocus()
@@ -125,11 +160,26 @@ export default function CameraDirector() {
       s.lastInput = live.time
     }
     let touchY = null
-    const onTouchStart = (e) => { touchY = e.touches[0].clientY }
+    const onTouchStart = (e) => {
+      s.touchCount = e.touches.length
+      if (s.touchCount >= 2) {
+        window.clearTimeout(s.holdTimer)
+        s.holding = false
+      }
+      touchY = e.touches[0].clientY
+    }
     const onTouchMove = (e) => {
       if (touchY === null || e.touches.length !== 2) return
       s.pT = THREE.MathUtils.clamp(s.pT + (touchY - e.touches[0].clientY) * 0.0009, 0, 1)
       touchY = e.touches[0].clientY
+    }
+    const onTouchEnd = (e) => {
+      s.touchCount = e.touches.length
+      if (!s.touchCount) touchY = null
+      if (s.touchCount >= 2) {
+        window.clearTimeout(s.holdTimer)
+        s.holding = false
+      }
     }
     const nearestFlower = (ray) => {
       let best = null, bd = 1e9
@@ -150,14 +200,19 @@ export default function CameraDirector() {
     el.addEventListener('pointerup', onUp)
     el.addEventListener('touchstart', onTouchStart, { passive: true })
     el.addEventListener('touchmove', onTouchMove, { passive: true })
+    el.addEventListener('touchend', onTouchEnd, { passive: true })
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true })
     window.addEventListener('keydown', onKey)
     return () => {
+      window.clearTimeout(s.holdTimer)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerup', onUp)
       el.removeEventListener('touchstart', onTouchStart)
       el.removeEventListener('touchmove', onTouchMove)
+      el.removeEventListener('touchend', onTouchEnd)
+      el.removeEventListener('touchcancel', onTouchEnd)
       window.removeEventListener('keydown', onKey)
     }
   }, [camera, gl])
@@ -169,7 +224,7 @@ export default function CameraDirector() {
     if (!s.drag && idle > 5) {
       s.yawT = damp(s.yawT, Math.sin(t * 0.05) * 0.35, 0.4, dt)
       s.pitchT = damp(s.pitchT, -0.04 + Math.sin(t * 0.07) * 0.03, 0.4, dt)
-      if (s.intro >= 1 && !useValley.getState().focus) s.pT = Math.min(1, s.pT + dt * 0.0016)
+      if (s.intro >= 1 && !useValley.getState().focus && !useValley.getState().pendingPlant) s.pT = Math.min(1, s.pT + dt * 0.0016)
     }
     s.p = damp(s.p, s.pT, 1.6, dt)
     // the view follows the cursor slightly, on top of any drag-look
@@ -178,6 +233,26 @@ export default function CameraDirector() {
     s.yaw = damp(s.yaw, s.yawT - s.cxS * 0.22, 5, dt)
     s.pitch = damp(s.pitch, s.pitchT + s.cyS * 0.1, 5, dt)
     windUniforms.uPointerOn.value = damp(windUniforms.uPointerOn.value, t - s.pointerT < 1.5 ? 1 : 0, 3, dt)
+    windUniforms.uGust.value = damp(windUniforms.uGust.value, 0, 2.5, dt)
+    live.callActive = damp(live.callActive, s.holding && s.touchCount < 2 ? 1 : 0, 4, dt)
+    if (s.holding && s.touchCount < 2) {
+      const r = gl.domElement.getBoundingClientRect()
+      tmp.ndc.set(((s.callX - r.left) / r.width) * 2 - 1, -((s.callY - r.top) / r.height) * 2 + 1)
+      tmp.ray.setFromCamera(tmp.ndc, camera)
+      const hit = tmp.ray.ray
+      let prev = 0
+      for (let distance = 0.5; distance < 90; distance += distance < 10 ? 0.15 : 0.6) {
+        hit.at(distance, tmp.q)
+        if (tmp.q.y < heightAt(tmp.q.x, tmp.q.z) + 0.35) {
+          hit.at((distance + prev) / 2, tmp.q)
+          live.callPoint.x = tmp.q.x
+          live.callPoint.y = tmp.q.y
+          live.callPoint.z = tmp.q.z
+          break
+        }
+        prev = distance
+      }
+    }
 
     // path pose
     const p = Math.min(s.p, 0.995)
